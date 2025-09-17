@@ -1,105 +1,101 @@
-# Audio Device Switcher
+# switch
 
-A robust Python CLI tool for switching between audio input/output devices on macOS with automatic Bluetooth connection support.
+A Python CLI tool for switching between audio input/output devices on macOS with automatic Bluetooth connection support.
 
 ## Features
 
-- 🎧 Switch between audio input and output devices
-- 📶 Automatic Bluetooth device connection
-- 🔍 Smart device name matching (supports partial names)
-- 📋 List all available devices
-- ⚡ Fast switching with comprehensive error handling
-- 🚫 No external dependencies (uses only Python standard library)
+- Switch between audio input and output devices
+- Automatic Bluetooth device connection
+- Smart device name matching with partial name support
+- List all available audio and Bluetooth devices
+- Show current active devices
+- Comprehensive error handling with clear messages
 
 ## Requirements
 
 - macOS
-- [blueutil](https://github.com/toy/blueutil) - for Bluetooth management
-- [SwitchAudioSource](https://github.com/deweller/SwitchAudioSource) - for audio device switching
+- Python 3.6+
+- [blueutil](https://github.com/toy/blueutil) for Bluetooth management
+- [SwitchAudioSource](https://github.com/deweller/SwitchAudioSource) for audio device switching
 
-Install with Homebrew:
+Install dependencies with Homebrew:
 ```bash
 brew install blueutil switchaudio-osx
 ```
 
 ## Installation
 
-1. Download `audio_switch.py`
-2. Make it executable: `chmod +x audio_switch.py`
-3. Optionally, move to your PATH: `mv audio_switch.py /usr/local/bin/audio_switch`
+1. Clone or download the `switch` script
+2. Make it executable: `chmod +x switch`
+3. Optionally, add to your PATH: `mv switch /usr/local/bin/switch`
 
 ## Usage
 
 ### List all devices
 ```bash
-python3 audio_switch.py --list
+./switch --list
 ```
 
 ### Switch output device
 ```bash
-python3 audio_switch.py "AirPods Pro"
-python3 audio_switch.py "MacBook Pro Speakers"
-python3 audio_switch.py airpods  # Partial matching works
+./switch "AirPods Pro"
+./switch "MacBook Pro Speakers"
+./switch airpods  # Partial matching works
 ```
 
 ### Switch input device
 ```bash
-python3 audio_switch.py "AirPods Pro" --input
-python3 audio_switch.py "MacBook Pro Microphone" --input
+./switch "AirPods Pro" --input
+./switch "MacBook Pro Microphone" --input
 ```
 
 ### Show current devices
 ```bash
-python3 audio_switch.py --current
+./switch --current
 ```
 
 ### Get help
 ```bash
-python3 audio_switch.py --help
+./switch --help
 ```
 
-## Features in Detail
+## How it works
 
 ### Automatic Bluetooth Connection
-When you specify a Bluetooth device that isn't connected, the tool will:
-1. Automatically connect to the device using `blueutil`
-2. Wait for the device to become available as an audio device
-3. Switch to the device once it's ready
+When switching to a Bluetooth device that isn't connected:
+1. Automatically connects to the device using blueutil
+2. Waits for the device to appear as an available audio device
+3. Switches to the device once ready
 
 ### Smart Name Matching
-The tool supports flexible device name matching:
-- Exact matches: `"Sangit's AirPods Pro"`
-- Partial matches: `"airpods"`, `"macbook"`
-- Case-insensitive: `"AIRPODS"`, `"MacBook"`
+Supports flexible device name matching:
+- Exact matches: "AirPods Pro"
+- Partial matches: "airpods", "macbook"
+- Case-insensitive matching
 
 ### Error Handling
-- Validates that required tools are installed
-- Handles device connection timeouts
-- Provides clear error messages
-- Graceful handling of interrupted operations
-
-### Device Types
-- **Output devices**: Speakers, headphones, etc.
-- **Input devices**: Microphones, headsets, etc.
-- **Bluetooth devices**: Automatically connects before switching
+- Validates required tools are installed at startup
+- Handles connection timeouts gracefully
+- Provides clear error messages for common issues
+- Supports keyboard interrupt cancellation
 
 ## Examples
 
 ```bash
 # List all available devices
-./audio_switch.py --list
+./switch --list
 
 # Switch to AirPods for output
-./audio_switch.py "AirPods Pro"
+./switch "AirPods Pro"
 
-# Switch to AirPods for input (microphone)
-./audio_switch.py "AirPods Pro" --input
+# Switch to AirPods microphone for input
+./switch "AirPods Pro" --input
 
 # Switch back to built-in speakers
-./audio_switch.py "MacBook Pro Speakers"
+./switch "MacBook Pro Speakers"
 
-# Check what's currently active
-./audio_switch.py --current
+# Check current active devices
+./switch --current
 ```
 
 ## Exit Codes
@@ -117,8 +113,8 @@ The tool supports flexible device name matching:
 ### Connection failed
 - Ensure Bluetooth is enabled
 - Try manually connecting the device first
-- Check if device is already connected to another device
+- Check if device is already connected to another source
 
-### Permission issues
-- Ensure `blueutil` and `SwitchAudioSource` are properly installed
-- Check that the tools are in your PATH
+### Tool not found errors
+- Ensure blueutil and SwitchAudioSource are installed via Homebrew
+- Verify tools are accessible in your PATH

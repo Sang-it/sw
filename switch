@@ -9,15 +9,12 @@ from typing import Dict, List, Optional, Tuple
 
 
 class AudioDeviceManager:
-    """Manages audio device switching with automatic Bluetooth connection."""
-
     def __init__(self):
         self.audio_devices = {}
         self.bluetooth_devices = {}
         self._check_dependencies()
 
     def _check_dependencies(self) -> None:
-        """Check if required command line tools are available."""
         required_tools = ["blueutil", "SwitchAudioSource"]
 
         for tool in required_tools:
@@ -31,7 +28,6 @@ class AudioDeviceManager:
                 sys.exit(1)
 
     def _run_command(self, cmd: List[str], timeout: int = 10) -> Tuple[bool, str, str]:
-        """Run a command and return success status, stdout, and stderr."""
         try:
             result = subprocess.run(
                 cmd, capture_output=True, text=True, timeout=timeout, check=False
@@ -43,12 +39,10 @@ class AudioDeviceManager:
             return False, "", str(e)
 
     def refresh_devices(self) -> None:
-        """Refresh the list of available audio and Bluetooth devices."""
         self._load_audio_devices()
         self._load_bluetooth_devices()
 
     def _load_audio_devices(self) -> None:
-        """Load available audio devices from SwitchAudioSource."""
         success, stdout, stderr = self._run_command(
             ["SwitchAudioSource", "-f", "json", "-a"]
         )
@@ -62,13 +56,21 @@ class AudioDeviceManager:
             if line.strip():
                 try:
                     device = json.loads(line)
+                    if "name" not in device or "type" not in device:
+                        continue
+
                     name = device["name"]
-                    self.audio_devices[name.lower()] = device
-                except json.JSONDecodeError:
+                    device_type = device["type"]
+
+                    if device_type not in ["input", "output"]:
+                        continue
+
+                    key = f"{name.lower()}:{device_type}"
+                    self.audio_devices[key] = device
+                except (json.JSONDecodeError, KeyError, TypeError):
                     continue
 
     def _load_bluetooth_devices(self) -> None:
-        """Load paired Bluetooth devices from blueutil."""
         success, stdout, stderr = self._run_command(
             ["blueutil", "--paired", "--format", "json"]
         )
@@ -88,7 +90,6 @@ class AudioDeviceManager:
             print(f"Error parsing Bluetooth devices: {e}", file=sys.stderr)
 
     def list_devices(self) -> None:
-        """List all available audio devices and Bluetooth devices."""
         print("=== Audio Devices ===")
         if not self.audio_devices:
             print("No audio devices found")
@@ -117,37 +118,33 @@ class AudioDeviceManager:
                 print(f"  • {device['name']} ({status})")
 
     def get_current_output_device(self) -> Optional[str]:
-        """Get the current audio output device."""
         success, stdout, _ = self._run_command(["SwitchAudioSource", "-c"])
         return stdout if success else None
 
     def get_current_input_device(self) -> Optional[str]:
-        """Get the current audio input device."""
         success, stdout, _ = self._run_command(
             ["SwitchAudioSource", "-c", "-t", "input"]
         )
         return stdout if success else None
 
     def find_device_by_name(self, device_name: str) -> Tuple[Optional[Dict], str]:
-        """Find a device by name (case-insensitive, partial match)."""
         device_name_lower = device_name.lower()
 
-        # First, try exact match in audio devices
-        if device_name_lower in self.audio_devices:
-            return self.audio_devices[device_name_lower], "audio"
+        for key, device in self.audio_devices.items():
+            device_name_from_key = key.split(":")[0]
+            if device_name_lower == device_name_from_key:
+                return device, "audio"
 
-        # Then try exact match in Bluetooth devices
         if device_name_lower in self.bluetooth_devices:
             return self.bluetooth_devices[device_name_lower], "bluetooth"
 
-        # Try partial matches in audio devices
         audio_matches = [
-            (name, device)
-            for name, device in self.audio_devices.items()
-            if device_name_lower in name or name in device_name_lower
+            (key, device)
+            for key, device in self.audio_devices.items()
+            if device_name_lower in key.split(":")[0]
+            or key.split(":")[0] in device_name_lower
         ]
 
-        # Try partial matches in Bluetooth devices
         bt_matches = [
             (name, device)
             for name, device in self.bluetooth_devices.items()
@@ -161,15 +158,38 @@ class AudioDeviceManager:
         elif len(audio_matches) + len(bt_matches) > 1:
             print(f"Multiple devices match '{device_name}':", file=sys.stderr)
             for _, device in audio_matches:
-                print(f"  • {device['name']} (audio)", file=sys.stderr)
+                print(f"  • {device['name']} (audio {device['type']})", file=sys.stderr)
             for _, device in bt_matches:
                 print(f"  • {device['name']} (bluetooth)", file=sys.stderr)
             return None, "multiple"
 
         return None, "not_found"
 
+    def find_audio_device_for_bluetooth(
+        self, bt_device_name: str, device_type: str
+    ) -> Optional[Dict]:
+        if not bt_device_name or not bt_device_name.strip():
+            return None
+
+        bt_name_lower = bt_device_name.lower().strip()
+        bt_words = [word for word in bt_name_lower.split() if word]
+
+        if not bt_words:
+            return None
+
+        for _, audio_device in self.audio_devices.items():
+            if audio_device["type"] == device_type:
+                audio_name_lower = audio_device["name"].lower()
+
+                if all(word in audio_name_lower for word in bt_words):
+                    return audio_device
+
+                if bt_name_lower in audio_name_lower:
+                    return audio_device
+
+        return None
+
     def connect_bluetooth_device(self, device: Dict) -> bool:
-        """Connect to a Bluetooth device."""
         if device["connected"]:
             print(f"✓ {device['name']} is already connected")
             return True
@@ -183,12 +203,16 @@ class AudioDeviceManager:
             print(f"✗ Failed to connect to {device['name']}: {stderr}", file=sys.stderr)
             return False
 
-        # Wait for connection to establish and device to appear in audio list
         print("Waiting for device to be ready...")
         for _ in range(10):
             time.sleep(1)
             self._load_audio_devices()
-            if device["name"].lower() in self.audio_devices:
+            device_name_lower = device["name"].lower()
+            device_found = any(
+                device_name_lower in key.split(":")[0]
+                for key in self.audio_devices.keys()
+            )
+            if device_found:
                 print(f"✓ {device['name']} connected successfully")
                 return True
 
@@ -201,7 +225,6 @@ class AudioDeviceManager:
     def switch_audio_device(
         self, device_name: str, device_type: str = "output"
     ) -> bool:
-        """Switch to the specified audio device."""
         if device_type not in ["input", "output"]:
             print(
                 f"Invalid device type: {device_type}. Must be 'input' or 'output'",
@@ -209,18 +232,11 @@ class AudioDeviceManager:
             )
             return False
 
-        # Check if device exists in audio devices
-        device_name_lower = device_name.lower()
         audio_device = None
-
         for _, device in self.audio_devices.items():
-            if (
-                device["name"].lower() == device_name_lower
-                or device_name_lower in device["name"].lower()
-            ):
-                if device["type"] == device_type:
-                    audio_device = device
-                    break
+            if device["name"] == device_name and device["type"] == device_type:
+                audio_device = device
+                break
 
         if not audio_device:
             print(
@@ -245,7 +261,6 @@ class AudioDeviceManager:
             return False
 
     def switch_to_device(self, device_name: str, device_type: str = "output") -> bool:
-        """Main method to switch to a device, connecting via Bluetooth if necessary."""
         self.refresh_devices()
 
         device, found_type = self.find_device_by_name(device_name)
@@ -258,16 +273,32 @@ class AudioDeviceManager:
                 print("Use --list to see available devices", file=sys.stderr)
                 return False
 
-        # If it's a Bluetooth device, connect it first
+        if not isinstance(device, dict) or "name" not in device:
+            print(f"Invalid device data for '{device_name}'", file=sys.stderr)
+            return False
+
         if found_type == "bluetooth":
             if not self.connect_bluetooth_device(device):
                 return False
 
-            # Refresh audio devices after Bluetooth connection
             self._load_audio_devices()
 
-        # Now switch to the audio device
-        actual_device_name = device["name"]
+        if found_type == "bluetooth":
+            audio_device = self.find_audio_device_for_bluetooth(
+                device["name"], device_type
+            )
+
+            if not audio_device:
+                print(
+                    f"Connected to {device['name']} but it's not available as an audio {device_type} device",
+                    file=sys.stderr,
+                )
+                return False
+
+            actual_device_name = audio_device["name"]
+        else:
+            actual_device_name = device["name"]
+
         return self.switch_audio_device(actual_device_name, device_type)
 
 
@@ -310,7 +341,6 @@ Examples:
 
     args = parser.parse_args()
 
-    # Initialize the audio device manager
     try:
         manager = AudioDeviceManager()
         manager.refresh_devices()
@@ -321,7 +351,6 @@ Examples:
         print(f"Initialization failed: {e}", file=sys.stderr)
         sys.exit(1)
 
-    # Handle different commands
     if args.list:
         manager.list_devices()
         return
@@ -337,7 +366,6 @@ Examples:
         parser.print_help()
         return
 
-    # Switch to the specified device
     device_type = "input" if args.input else "output"
 
     try:
